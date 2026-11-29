@@ -28,7 +28,7 @@ def main():
 
         if r.status_code == 404:
             print(uid, "ERISILEMIYOR")
-            time.sleep(1)
+            time.sleep(30)
             continue
 
         r.raise_for_status()
@@ -64,7 +64,7 @@ def main():
                 f"Stok bilgisi dogrulanamadi: {uid}"
             )
 
-        time.sleep(1)
+        time.sleep(30)
 
     yeni = [x for x in kayitlar if x["id"] in uygun]
 
