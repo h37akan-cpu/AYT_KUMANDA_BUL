@@ -1,0 +1,59 @@
+name: AYT Kumanda Otomatik Arastirma
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ayt-kumanda-stok
+  cancel-in-progress: false
+
+jobs:
+  arastirma:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Dosyalari al
+        uses: actions/checkout@v4
+
+      - name: Python hazirla
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Kutuphaneleri kur
+        run: pip install requests beautifulsoup4
+
+      - name: Yeni kumandalari tespit et
+        run: python -u kumanda_arastirma.py
+
+      - name: Tedarikci kaynaklarini eslestir
+        run: python -u kaynak_eslestirme.py
+
+      - name: Tedarikci arastirmasi
+        run: python -u tedarikci_arastirma.py
+
+      - name: Model dogrulama
+        run: python -u guvenli_model_yayin.py
+
+      - name: Arastirma sonuclarini kaydet
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add arastirma_adaylari.json
+          git add yeni_kaynak_adaylari.json
+          git add tedarikci_yeni_sonuclar.json
+          git add guvenli_yayin_adaylari.json
+
+          if git diff --cached --quiet; then
+            echo "Degisiklik yok"
+          else
+            git commit -m "Otomatik kumanda arastirma sonuclari"
+            git push
+          fi
