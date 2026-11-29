@@ -50,6 +50,11 @@ def main():
     session = requests.Session()
     kontrol = 0
 
+    from datetime import datetime, timezone
+    if ham:
+        baslangic = (datetime.now(timezone.utc).date().toordinal() * 5) % len(ham)
+        ham = ham[baslangic:] + ham[:baslangic]
+
     for x in ham:
 
         kaynak = urlparse(x.get("kaynak", ""))
@@ -94,6 +99,11 @@ def main():
 
         modeller = set(re.findall(KURALLAR[marka], metin))
 
+        if not modeller:
+            continue
+
+        eski_modeller = {z[2] for z in bilinen if z[1] == marka and any(str(k["id"]) == z[0] and k["slug"] == x["slug"] for k in mevcut)}
+        modeller -= eski_modeller
         if not modeller:
             continue
 
@@ -163,7 +173,7 @@ def main():
                     "slug": x["slug"],
                     "kaynak": x["kaynak"],
                     "acik_tv_listesi": acik_tv_listesi,
-                    "durum": "INCELEME_ADAYI"
+                    "durum": "DOGRULANDI" if acik_tv_listesi else "INCELEME_ADAYI"
                 }
 
         finally:
