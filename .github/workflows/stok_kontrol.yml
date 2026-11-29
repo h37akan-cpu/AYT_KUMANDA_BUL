@@ -1,0 +1,47 @@
+name: AYT Kumanda Stok Kontrolu
+
+on:
+  schedule:
+    - cron: '0 3,9,15,21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ayt-kumanda-stok
+  cancel-in-progress: false
+
+jobs:
+  stok-kontrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Dosyalari al
+        uses: actions/checkout@v4
+
+      - name: Python hazirla
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Kutuphaneleri kur
+        run: pip install requests beautifulsoup4
+
+      - name: Stok kontrolu
+        id: stok
+        run: python -u bulut_stok_kontrol.py
+
+      - name: Node.js hazirla
+        if: steps.stok.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Netlify guncelle
+        if: steps.stok.outputs.changed == 'true'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: npx --yes netlify-cli deploy --prod --dir=yayin

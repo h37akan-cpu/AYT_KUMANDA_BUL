@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AYT Ticaret - Kumanda Bul</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f8;font-family:Arial,sans-serif;color:#172033}
+.container{max-width:900px;margin:40px auto;padding:20px}
+.banner{background:linear-gradient(135deg,#101d35,#254d85);color:white;padding:35px;border-radius:18px;text-align:center}
+h1{font-size:28px;margin:10px 0}
+.banner p{color:#dce6f5}
+.panel{background:white;padding:25px;border-radius:16px;margin-top:20px;box-shadow:0 5px 20px #00000012}
+label{display:block;font-weight:bold;margin:15px 0 8px}
+select,input{width:100%;padding:15px;border:1px solid #ccd3dc;border-radius:8px;font-size:16px;background:white}
+button{width:100%;padding:17px;background:#f58220;color:white;border:0;border-radius:8px;font-size:17px;font-weight:bold;cursor:pointer;margin-top:20px}
+button:hover{background:#dc7014}
+button:disabled{opacity:.5;cursor:not-allowed}
+.product{background:white;padding:20px;border-radius:12px;margin-top:15px;border:1px solid #ddd}
+.product a{display:inline-block;background:#254d85;color:white;padding:12px 20px;border-radius:7px;text-decoration:none;margin-top:10px}
+.note{font-size:13px;color:#687384;text-align:center;margin-top:20px}
+#results{margin-top:20px}
+@media(max-width:600px){
+.container{margin:10px auto;padding:12px}
+.banner{padding:20px}
+h1{font-size:23px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="banner">
+<h1>TELEVİZYONUNA UYGUN KUMANDAYI BUL</h1>
+<p>Markanı ve modelini seç, uyumlu kumandaları keşfet.</p>
+</div>
+
+<div class="panel">
+<label for="brand">Televizyon Markası</label>
+<select id="brand" disabled>
+<option value="">Marka seçiniz</option>
+</select>
+
+<label for="model">Televizyon Modeli</label>
+<input id="model" list="models" placeholder="Model numarasını yazınız" autocomplete="off" disabled>
+<datalist id="models"></datalist>
+
+<button id="search" disabled>UYUMLU KUMANDALARI BUL</button>
+
+<div class="note" id="status">Veriler yükleniyor...</div>
+</div>
+
+<div id="results"></div>
+<div class="note">AYT TİCARET | Yerel test sürümü - Uyumluluk kayıtları inceleme aşamasındadır.</div>
+</div>
+
+<script>
+let data=[];
+const brand=document.getElementById('brand');
+const model=document.getElementById('model');
+const models=document.getElementById('models');
+const search=document.getElementById('search');
+const results=document.getElementById('results');
+const status=document.getElementById('status');
+
+function normalize(value){
+return String(value).toLocaleUpperCase('tr-TR').replace(/[^A-Z0-9]/g,'');
+}
+
+fetch('modeller.json')
+.then(r=>{
+if(!r.ok)throw new Error('Dosya okunamadı');
+return r.json();
+})
+.then(d=>{
+data=d;
+const brands=[...new Set(data.map(x=>x.marka))].sort((a,b)=>a.localeCompare(b,'tr'));
+brands.forEach(b=>brand.add(new Option(b,b)));
+brand.disabled=false;
+status.textContent=brands.length+' marka | '+new Set(data.map(x=>x.marka+'|'+x.model)).size+' model adayı';
+})
+.catch(()=>{
+status.textContent='Veriler yüklenemedi. Yerel sunucuyu kontrol ediniz.';
+});
+
+brand.addEventListener('change',()=>{
+model.value='';
+models.replaceChildren();
+results.replaceChildren();
+model.disabled=!brand.value;
+search.disabled=true;
+
+const list=[...new Set(data.filter(x=>x.marka===brand.value).map(x=>x.model))].sort();
+
+list.forEach(m=>{
+const option=document.createElement('option');
+option.value=m;
+models.appendChild(option);
+});
+});
+
+model.addEventListener('input',()=>{
+search.disabled=!brand.value||!model.value.trim();
+});
+
+search.addEventListener('click',()=>{
+results.replaceChildren();
+
+const matches=data.filter(x=>x.marka===brand.value&&normalize(x.model)===normalize(model.value));
+const unique=[...new Map(matches.map(x=>[x.id,x])).values()];
+
+const heading=document.createElement('h2');
+heading.textContent=unique.length?unique.length+' kumanda adayı bulundu':'Uyumlu kumanda kaydı bulunamadı';
+results.appendChild(heading);
+
+unique.forEach(x=>{
+const box=document.createElement('div');
+box.className='product';
+
+const name=document.createElement('strong');
+name.textContent=x.urun_adi;
+box.appendChild(name);
+
+const info=document.createElement('p');
+info.textContent='Model: '+x.marka+' '+x.model+' | Ön inceleme kaydı';
+box.appendChild(info);
+
+const link=document.createElement('a');
+link.href='https://www.aytticaret.com.tr/urun/'+encodeURIComponent(x.slug);
+link.target='_blank';
+link.rel='noopener noreferrer';
+link.textContent='ÜRÜNÜ İNCELE';
+box.appendChild(link);
+
+results.appendChild(box);
+});
+});
+
+model.addEventListener('keydown',e=>{
+if(e.key==='Enter'&&!search.disabled)search.click();
+});
+</script>
+</body>
+</html>
