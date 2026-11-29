@@ -5,6 +5,7 @@ import requests
 import unicodedata
 from pathlib import Path
 from bs4 import BeautifulSoup
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent
 ANA = ROOT / "ana_model_veritabani.json"
@@ -13,7 +14,7 @@ SONUC = ROOT / "guvenli_yayin_adaylari.json"
 
 KURALLAR = {
     "LG": r"\b\d{2}[A-Z]{2}\d{3,4}[A-Z]{0,3}\b",
-    "SAMSUNG": r"\b(?:UE|UN|UA|QE|QA)\d{2}[A-Z]{1,3}\d{3,4}[A-Z0-9]{0,8}\b",
+    "SAMSUNG": r"\b(?:UE|UN|UA|QE|QA|QN)\d{2}[A-Z]{1,3}\d{2,4}[A-Z0-9]{0,8}\b",
     "PHILIPS": r"\b\d{2}(?:PUS|PFS|PFT|PUT|OLED|PFL)\d{4}(?:/\d{2})?\b",
     "SONY": r"\b(?:KD|KDL|XR)-\d{2}[A-Z]{1,3}\d{3,4}[A-Z]{0,2}\b"
 }
@@ -28,12 +29,12 @@ def norm(s):
     return re.sub(r"[^A-Z0-9]", "", s)
 
 
-def model_var(metin, model):
-    return bool(re.search(
-        r"(?<![A-Z0-9/-])" + re.escape(model) +
-        r"(?![A-Z0-9/-])",
-        metin.upper()
-    ))
+def marka_bul(baslik):
+    bulunan = [
+        m for m in KURALLAR
+        if re.search(r"\b" + m + r"\b", baslik.upper())
+    ]
+    return bulunan[0] if len(bulunan) == 1 else ""
 
 
 def main():
@@ -41,18 +42,54 @@ def main():
     ham = oku(HAM)
 
     bilinen = {
-        (x["id"], x["marka"], x["model"])
+        (str(x["id"]), x["marka"].upper(), x["model"].upper())
         for x in mevcut
     }
 
     yeni = {}
     session = requests.Session()
+    kontrol = 0
 
     for x in ham:
-        marka = norm(x.get("uyumlu_markalar", ""))
-        metin = x.get("uyumlu_modeller", "").upper()
+
+        kaynak = urlparse(x.get("kaynak", ""))
+
+        if kaynak.scheme != "https":
+            continue
+
+        if kaynak.hostname != "www.merterelektronik.com":
+            continue
+
+        kaynak_baslik = x.get("kaynak_baslik", "")
+        kaynak_baslik = re.split(
+            r"\s+Fiyat[ıi]\s*[-|]",
+            kaynak_baslik,
+            maxsplit=1,
+            flags=re.I
+        )[0]
+
+        marka = marka_bul(kaynak_baslik)
+        kaynak_marka = norm(x.get("uyumlu_markalar", ""))
 
         if marka not in KURALLAR:
+            continue
+
+        if kaynak_marka and kaynak_marka != marka:
+            continue
+
+        metin = x.get("uyumlu_modeller", "").upper()
+
+        bolum = re.split(
+            r"UYUMLU\s+OLDU[ĞG]U\s+TV\s+MODELLER[İI]\s*:",
+            metin,
+            maxsplit=1
+        )
+
+        acik_tv_listesi = len(bolum) == 2
+
+        if acik_tv_listesi:
+            metin = bolum[1]
+        elif not kaynak_marka:
             continue
 
         modeller = set(re.findall(KURALLAR[marka], metin))
@@ -64,6 +101,11 @@ def main():
             "https://www.aytticaret.com.tr/urun/" + x["slug"]
         ):
             continue
+
+        if kontrol >= 5:
+            break
+
+        kontrol += 1
 
         try:
             r = session.get(x["url"], timeout=45)
@@ -99,26 +141,16 @@ def main():
             uid = int(urun["data-product-id"])
             isim = baslik.get_text(" ", strip=True)
 
-            kaynak_baslik = x.get("kaynak_baslik", "")
-            kaynak_baslik = re.split(
-                r"\s+Fiyat[ıi]\s*[-|]",
-                kaynak_baslik,
-                maxsplit=1,
-                flags=re.I
-            )[0]
-
             if norm(isim) != norm(kaynak_baslik):
+                print("BASLIK FARKLI:", isim)
                 continue
 
-            if marka not in norm(isim):
+            if marka_bul(isim) != marka:
                 continue
 
             for model in sorted(modeller):
 
-                if not model_var(metin, model):
-                    continue
-
-                anahtar = (uid, marka, model)
+                anahtar = (str(uid), marka, model)
 
                 if anahtar in bilinen:
                     continue
@@ -130,6 +162,7 @@ def main():
                     "urun_adi": isim,
                     "slug": x["slug"],
                     "kaynak": x["kaynak"],
+                    "acik_tv_listesi": acik_tv_listesi,
                     "durum": "INCELEME_ADAYI"
                 }
 
@@ -144,7 +177,7 @@ def main():
     )
 
     print("KORUNAN ESLESME:", len(mevcut))
-    print("YENI GUVENLI ADAY:", len(sonuc))
+    print("YENI MODEL ADAYI:", len(sonuc))
     print("YENI KUMANDA:", len({x["id"] for x in sonuc}))
 
     for x in sonuc:
