@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 3,9,15,21 * * *'
   workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: 'Netlify yayin testi'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,13 +39,13 @@ jobs:
         run: python -u bulut_stok_kontrol.py
 
       - name: Node.js hazirla
-        if: steps.stok.outputs.changed == 'true'
+        if: steps.stok.outputs.changed == 'true' || inputs.force_deploy == true
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Netlify guncelle
-        if: steps.stok.outputs.changed == 'true'
+        if: steps.stok.outputs.changed == 'true' || inputs.force_deploy == true
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
